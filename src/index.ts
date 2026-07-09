@@ -1,11 +1,22 @@
 export type ToolCall = {
   toolName: string
   input?: unknown
+  /** What the tool returned, when known. Undefined means not recorded. */
+  output?: unknown
+  /** The failure the tool raised, when known. Undefined means it did not fail. */
+  error?: unknown
 }
 
 export type LedgerVerdict = {
+  /** Highest count of an identical normalised call in the window. */
   repeats: number
   worstOffender?: string
+  /** Highest count of an identical (tool, output) result in the window, across differing calls. */
+  staleResults: number
+  staleResultTool?: string
+  /** Length of the trailing run of same-class errors. */
+  consecutiveErrors: number
+  errorClass?: string
 }
 
 export type LedgerOptions = {
@@ -29,22 +40,71 @@ export function fingerprint(call: ToolCall): string {
   return `${call.toolName.toLowerCase()}(${canonicalise(call.input)})`
 }
 
+export function resultFingerprint(call: ToolCall): string {
+  return `${call.toolName.toLowerCase()}=>${canonicalise(call.output)}`
+}
+
+export function classifyError(error: unknown): string {
+  if (error instanceof Error) return error.name
+  if (typeof error === 'string') return error.trim().toLowerCase()
+  if (error !== null && typeof error === 'object') {
+    const { code, status, name } = error as { code?: unknown; status?: unknown; name?: unknown }
+    const label = code ?? status ?? name
+    if (label !== undefined && label !== null) return String(label).trim().toLowerCase()
+  }
+  return canonicalise(error)
+}
+
+function maxEntry(counts: Map<string, number>): [count: number, key?: string] {
+  let max = 0
+  let maxKey: string | undefined
+  for (const [key, count] of counts) {
+    if (count > max) {
+      max = count
+      maxKey = key
+    }
+  }
+  return [max, maxKey]
+}
+
 export function inspectLedger(
   calls: readonly ToolCall[],
   { window = 10 }: LedgerOptions = {},
 ): LedgerVerdict {
-  const counts = new Map<string, number>()
-  for (const call of calls.slice(-window)) {
+  const recent = calls.slice(-window)
+
+  const callCounts = new Map<string, number>()
+  const resultCounts = new Map<string, number>()
+  const resultTools = new Map<string, string>()
+  for (const call of recent) {
     const key = fingerprint(call)
-    counts.set(key, (counts.get(key) ?? 0) + 1)
-  }
-  let repeats = 0
-  let worstOffender: string | undefined
-  for (const [key, count] of counts) {
-    if (count > repeats) {
-      repeats = count
-      worstOffender = key
+    callCounts.set(key, (callCounts.get(key) ?? 0) + 1)
+    if (call.output !== undefined) {
+      const resultKey = resultFingerprint(call)
+      resultCounts.set(resultKey, (resultCounts.get(resultKey) ?? 0) + 1)
+      if (!resultTools.has(resultKey)) resultTools.set(resultKey, call.toolName)
     }
   }
-  return { repeats, worstOffender }
+  const [repeats, worstOffender] = maxEntry(callCounts)
+  const [staleResults, staleResultKey] = maxEntry(resultCounts)
+
+  let consecutiveErrors = 0
+  let errorClass: string | undefined
+  for (let i = recent.length - 1; i >= 0; i--) {
+    const error = recent[i].error
+    if (error === undefined) break
+    const cls = classifyError(error)
+    if (errorClass === undefined) errorClass = cls
+    else if (cls !== errorClass) break
+    consecutiveErrors += 1
+  }
+
+  return {
+    repeats,
+    worstOffender,
+    staleResults,
+    staleResultTool: staleResultKey === undefined ? undefined : resultTools.get(staleResultKey),
+    consecutiveErrors,
+    errorClass,
+  }
 }
