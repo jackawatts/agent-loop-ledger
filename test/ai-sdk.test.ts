@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { StepResult, ToolSet } from 'ai'
+import { inspectLedger } from '../dist/index.js'
 import { inspectSteps, repeatedToolError, repeatedToolResult, stepToolCalls } from '../dist/ai-sdk.js'
 
 function step(parts: {
@@ -52,6 +53,26 @@ test('the incident shape trips repeatedToolResult but not call repeats', async (
   assert.equal(verdict.staleResults, 3)
   assert.equal(await repeatedToolResult(3)({ steps }), true)
   assert.equal(await repeatedToolResult(4)({ steps }), false)
+})
+
+test('a void tool result still counts as a recorded output', () => {
+  const calls = stepToolCalls([
+    step({
+      calls: [
+        { id: '1', toolName: 'notify', input: { msg: 'a' } },
+        { id: '2', toolName: 'notify', input: { msg: 'b' } },
+      ],
+      results: [
+        { id: '1', output: undefined },
+        { id: '2', output: undefined },
+      ],
+    }),
+  ])
+  assert.deepEqual(
+    calls.map(c => c.output),
+    [null, null],
+  )
+  assert.equal(inspectLedger(calls).staleResults, 2)
 })
 
 test('repeatedToolError trips on a trailing run of same-class failures', async () => {

@@ -21,6 +21,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "pretypecheck": "npm run build",
     "typecheck": "tsc --noEmit",
     "pretest": "npm run build",
     "test": "node --test \"test/*.test.ts\""

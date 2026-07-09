@@ -11,7 +11,7 @@ export type LedgerVerdict = {
   /** Highest count of an identical normalised call in the window. */
   repeats: number
   worstOffender?: string
-  /** Highest count of an identical (tool, output) result in the window, across differing calls. */
+  /** Highest count of distinct calls in the window returning an identical (tool, output) result. */
   staleResults: number
   staleResultTool?: string
   /** Length of the trailing run of same-class errors. */
@@ -33,7 +33,12 @@ export function canonicalise(value: unknown): string {
       .map(([k, v]) => `${k.toLowerCase()}:${canonicalise(v)}`)
       .join(',')}}`
   }
-  return JSON.stringify(value ?? null)
+  try {
+    // JSON.stringify throws on BigInt; detection must never crash the loop.
+    return JSON.stringify(value ?? null) ?? String(value)
+  } catch {
+    return String(value)
+  }
 }
 
 export function fingerprint(call: ToolCall): string {
@@ -45,7 +50,7 @@ export function resultFingerprint(call: ToolCall): string {
 }
 
 export function classifyError(error: unknown): string {
-  if (error instanceof Error) return error.name
+  if (error instanceof Error) return error.name.toLowerCase()
   if (typeof error === 'string') return error.trim().toLowerCase()
   if (error !== null && typeof error === 'object') {
     const { code, status, name } = error as { code?: unknown; status?: unknown; name?: unknown }
@@ -71,22 +76,28 @@ export function inspectLedger(
   calls: readonly ToolCall[],
   { window = 10 }: LedgerOptions = {},
 ): LedgerVerdict {
-  const recent = calls.slice(-window)
+  const recent = window > 0 ? calls.slice(-window) : []
 
   const callCounts = new Map<string, number>()
-  const resultCounts = new Map<string, number>()
+  const resultSources = new Map<string, Set<string>>()
   const resultTools = new Map<string, string>()
   for (const call of recent) {
     const key = fingerprint(call)
     callCounts.set(key, (callCounts.get(key) ?? 0) + 1)
     if (call.output !== undefined) {
       const resultKey = resultFingerprint(call)
-      resultCounts.set(resultKey, (resultCounts.get(resultKey) ?? 0) + 1)
+      const sources = resultSources.get(resultKey) ?? new Set<string>()
+      sources.add(key)
+      resultSources.set(resultKey, sources)
       if (!resultTools.has(resultKey)) resultTools.set(resultKey, call.toolName)
     }
   }
   const [repeats, worstOffender] = maxEntry(callCounts)
-  const [staleResults, staleResultKey] = maxEntry(resultCounts)
+  const distinctSources = new Map<string, number>()
+  for (const [resultKey, sources] of resultSources) {
+    distinctSources.set(resultKey, sources.size)
+  }
+  const [staleResults, staleResultKey] = maxEntry(distinctSources)
 
   let consecutiveErrors = 0
   let errorClass: string | undefined

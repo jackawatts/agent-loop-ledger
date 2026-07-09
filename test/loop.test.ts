@@ -87,5 +87,5 @@ test('a live loop hammering a failing tool stops on the error-run signal', async
   assert.equal(result.steps.length, 2, 'two same-class failures ended the loop')
   const verdict = inspectSteps(result.steps)
   assert.equal(verdict.consecutiveErrors, 2)
-  assert.equal(verdict.errorClass, 'RangeError')
+  assert.equal(verdict.errorClass, 'rangeerror')
 })

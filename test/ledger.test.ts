@@ -62,6 +62,25 @@ test('inspectLedger on no calls reports zero signals', () => {
   })
 })
 
+test('identical repeated calls do not inflate the result signal', () => {
+  const call = { toolName: 'runSql', input: { query: 'select 1' }, output: [] }
+  const verdict = inspectLedger([call, call, call])
+  assert.equal(verdict.repeats, 3)
+  assert.equal(verdict.staleResults, 1)
+})
+
+test('window zero or below inspects nothing', () => {
+  const call = { toolName: 't', input: {}, output: [] }
+  assert.equal(inspectLedger([call, call], { window: 0 }).repeats, 0)
+  assert.equal(inspectLedger([call, call], { window: -1 }).repeats, 0)
+})
+
+test('canonicalise survives values JSON.stringify rejects', () => {
+  const a = fingerprint({ toolName: 't', input: { n: 10n } })
+  const b = fingerprint({ toolName: 't', input: { n: 10n } })
+  assert.equal(a, b)
+})
+
 test('varied calls returning the identical result are counted as stale results', () => {
   const verdict = inspectLedger([
     { toolName: 'runSql', input: { query: 'select name from contacts' }, output: [] },
@@ -97,10 +116,10 @@ test('trailing same-class errors are counted as a consecutive run', () => {
     { toolName: 't', input: { i: 1 }, output: 'ok' },
     { toolName: 't', input: { i: 2 }, error: new RangeError('bad limit') },
     { toolName: 't', input: { i: 3 }, error: new RangeError('bad offset') },
-    { toolName: 't', input: { i: 4 }, error: new RangeError('bad page') },
+    { toolName: 't', input: { i: 4 }, error: 'RangeError' },
   ])
   assert.equal(verdict.consecutiveErrors, 3)
-  assert.equal(verdict.errorClass, 'RangeError')
+  assert.equal(verdict.errorClass, 'rangeerror')
 })
 
 test('a success or a different error class breaks the error run', () => {
@@ -121,7 +140,7 @@ test('a success or a different error class breaks the error run', () => {
 })
 
 test('classifyError picks the most specific stable label', () => {
-  assert.equal(classifyError(new TypeError('x is not a function')), 'TypeError')
+  assert.equal(classifyError(new TypeError('x is not a function')), 'typeerror')
   assert.equal(classifyError({ code: 'ETIMEDOUT', message: 'took 30s' }), 'etimedout')
   assert.equal(classifyError({ status: 404, body: 'varies' }), '404')
   assert.equal(classifyError('  Rate Limited '), 'rate limited')

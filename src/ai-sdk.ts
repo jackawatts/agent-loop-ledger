@@ -16,7 +16,8 @@ export function stepToolCalls<TOOLS extends ToolSet>(
     return (step.toolCalls ?? []).map(call => ({
       toolName: call.toolName,
       input: call.input,
-      output: outputs.get(call.toolCallId),
+      // A void tool's recorded undefined output must still count as a result.
+      output: outputs.has(call.toolCallId) ? (outputs.get(call.toolCallId) ?? null) : undefined,
       error: errors.get(call.toolCallId),
     }))
   })
