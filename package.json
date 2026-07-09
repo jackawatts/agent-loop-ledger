@@ -1,0 +1,38 @@
+{
+  "name": "agent-loop-ledger",
+  "version": "0.1.0",
+  "description": "Detect dead-end loops in agentic tool-calling workflows via a normalised tool-call ledger",
+  "license": "MIT",
+  "author": "Jack Watts",
+  "repository": "github:jackawatts/agent-loop-ledger",
+  "type": "module",
+  "files": ["dist"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./ai-sdk": {
+      "types": "./dist/ai-sdk.d.ts",
+      "default": "./dist/ai-sdk.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"test/*.test.ts\""
+  },
+  "peerDependencies": {
+    "ai": "^7.0.0"
+  },
+  "peerDependenciesMeta": {
+    "ai": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "ai": "^7.0.18",
+    "typescript": "^7.0.2"
+  }
+}
